@@ -164,6 +164,8 @@ public class MainActivity extends AppCompatActivity {
             }
     );
 
+    private final WebPermissionHandler webPermissions = new WebPermissionHandler(this);
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -771,6 +773,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                webPermissions.denyPending();
                 pageLoadComplete = false;
                 showProgressBar();
             }
@@ -835,7 +838,12 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onPermissionRequest(PermissionRequest request) {
-                runOnUiThread(() -> request.grant(request.getResources()));
+                runOnUiThread(() -> webPermissions.onRequest(request));
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                runOnUiThread(() -> webPermissions.onCanceled(request));
             }
         });
     }
@@ -1401,6 +1409,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        webPermissions.denyPending();
         if (progressHandler != null) {
             progressHandler.removeCallbacksAndMessages(null);
         }

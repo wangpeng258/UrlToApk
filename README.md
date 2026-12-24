@@ -933,6 +933,14 @@ NativeBridge.openSystemSettings();
 NativeBridge.openAppSettings();
 ```
 
+#### 网页麦克风
+
+仅允许 HTTPS 页面请求麦克风。网页可直接调用 `navigator.mediaDevices.getUserMedia({ audio: true })`。在 Android 6.0 及以上版本中，如果应用尚未获得录音权限，系统会在网页请求录音时提示用户授权。与打包首页不同源的 HTTPS 网站还需用户单独确认。
+
+录音结束后，调用 `stream.getTracks().forEach(track => track.stop())` 释放麦克风。
+
+`NativeBridge.getGrantedPermissions().dangerousPermissions` 中的 `RECORD_AUDIO` 表示应用已获得系统录音权限。如果系统不再弹出权限提示，可通过 `NativeBridge.openAppSettings()` 进入应用设置手动开启。
+
 #### `getGrantedPermissions()`
 
 获取当前应用已授权的权限列表，区分危险权限和普通权限。
@@ -945,7 +953,7 @@ NativeBridge.openAppSettings();
 | `permissions` | `Array<String>` | 全部已授权权限（向后兼容） |
 | `message` | `String` | 错误信息（失败时） |
 
-**可能的危险权限**: `CAMERA`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `WRITE_EXTERNAL_STORAGE`, `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES` (Android 13+)
+**可能的危险权限**: `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `WRITE_EXTERNAL_STORAGE`, `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES` (Android 13+)
 
 **可能的普通权限**: `VIBRATE`, `INTERNET`, `ACCESS_NETWORK_STATE`
 

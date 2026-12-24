@@ -412,6 +412,12 @@ Open the current app's settings page.
 NativeBridge.openAppSettings();
 ```
 
+#### Web microphone access
+
+Only HTTPS pages can request microphone access through `navigator.mediaDevices.getUserMedia({ audio: true })`. On Android 6.0 and later the app requests microphone access on demand. HTTPS origins other than the configured home origin also require site confirmation. Call `stream.getTracks().forEach(track => track.stop())` when recording ends.
+
+`RECORD_AUDIO` in `NativeBridge.getGrantedPermissions().dangerousPermissions` indicates Android permission for the app. If Android stops prompting, use `NativeBridge.openAppSettings()` to open the app's permission settings.
+
 #### getGrantedPermissions()
 Get the list of granted permissions.
 

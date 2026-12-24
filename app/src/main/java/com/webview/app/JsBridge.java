@@ -963,6 +963,7 @@ public class JsBridge {
             // Dangerous permissions that require user consent
             String[] dangerousPermissionsToCheck = {
                 android.Manifest.permission.CAMERA,
+                android.Manifest.permission.RECORD_AUDIO,
                 android.Manifest.permission.ACCESS_FINE_LOCATION,
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
                 android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
@@ -973,6 +974,7 @@ public class JsBridge {
             if (Build.VERSION.SDK_INT >= 33) {
                 dangerousPermissionsToCheck = new String[]{
                     android.Manifest.permission.CAMERA,
+                    android.Manifest.permission.RECORD_AUDIO,
                     android.Manifest.permission.ACCESS_FINE_LOCATION,
                     android.Manifest.permission.ACCESS_COARSE_LOCATION,
                     "android.permission.READ_MEDIA_IMAGES"
