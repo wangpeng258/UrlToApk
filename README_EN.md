@@ -371,7 +371,9 @@ NativeBridge.takeScreenshot(function(result) {
 ```
 
 #### takeFullScreenshot(callback)
-Capture the entire WebView content including scrollable areas.
+Capture the rendered document from top to bottom as a Base64-encoded PNG without changing the scroll position. Pages taller than 10,000 pixels are scaled down proportionally to keep the bottom in the image.
+
+Wait for data and images to load before calling this method. Lazy-loaded content, unrendered rows in virtual lists and clipped portions of nested scroll containers may be missing.
 
 ```javascript
 NativeBridge.takeFullScreenshot(function(result) {

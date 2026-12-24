@@ -44,6 +44,8 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -52,6 +54,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 
 public class JsBridge {
+    private static final int MAX_FULL_SCREENSHOT_HEIGHT = 10_000;
+    private long fullScreenshotId;
+    private boolean fullScreenshotPending;
+
     private final Activity activity;
     private final WebView webView;
     private final SharedPreferences prefs;
@@ -526,103 +532,90 @@ public class JsBridge {
     @JavascriptInterface
     public void takeFullScreenshot() {
         activity.runOnUiThread(() -> {
+            if (fullScreenshotPending || activity.isFinishing() || activity.isDestroyed()) return;
+            fullScreenshotPending = true;
+            long id = ++fullScreenshotId;
             try {
-                // Get the full content height including scrolled content
-                float scale = webView.getScale();
-                int contentHeight = (int) (webView.getContentHeight() * scale);
-                int webViewWidth = webView.getWidth();
-                int webViewHeight = webView.getHeight();
-                
-                if (contentHeight <= 0 || webViewWidth <= 0) {
-                    throw new Exception("无法获取页面尺寸");
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
+                    WebViewCompat.postVisualStateCallback(webView, id, this::drawFullScreenshot);
+                } else {
+                    webView.postOnAnimation(() -> drawFullScreenshot(id));
                 }
-                
-                // Limit the height to prevent OutOfMemoryError
-                int maxHeight = Math.min(contentHeight, 10000);
-                
-                // Save current scroll position to restore later
-                final int originalScrollX = webView.getScrollX();
-                final int originalScrollY = webView.getScrollY();
-                
-                // Create bitmap for full page
-                final Bitmap bitmap = Bitmap.createBitmap(webViewWidth, maxHeight, Bitmap.Config.ARGB_8888);
-                final Canvas canvas = new Canvas(bitmap);
-                
-                // Use a recursive approach with post() to ensure rendering is complete
-                final int[] capturedHeight = {0};
-                final int sectionHeight = webViewHeight;
-                
-                Runnable captureSection = new Runnable() {
-                    @Override
-                    public void run() {
-                        if (capturedHeight[0] >= maxHeight) {
-                            // All sections captured, restore and return result
-                            webView.scrollTo(originalScrollX, originalScrollY);
-                            
-                            String base64 = bitmapToBase64(bitmap);
-                            bitmap.recycle();
-                            
-                            if (activity instanceof MainActivity) {
-                                try {
-                                    JSONObject response = new JSONObject();
-                                    response.put("status", "success");
-                                    response.put("data", base64);
-                                    ((MainActivity) activity).executeJsCallback("_fullScreenshotCallback", response.toString());
-                                } catch (JSONException e) {
-                                    e.printStackTrace();
-                                }
-                            }
-                            return;
-                        }
-                        
-                        // Scroll to the current section
-                        webView.scrollTo(0, capturedHeight[0]);
-                        
-                        // Post to ensure scroll and rendering is complete before drawing
-                        webView.post(() -> {
-                            int remainingHeight = maxHeight - capturedHeight[0];
-                            int currentSectionHeight = Math.min(sectionHeight, remainingHeight);
-                            
-                            // Save canvas state
-                            canvas.save();
-                            // Translate canvas to the correct position
-                            canvas.translate(0, capturedHeight[0]);
-                            // Clip to current section
-                            canvas.clipRect(0, 0, webViewWidth, currentSectionHeight);
-                            // Draw WebView (it will draw from its current scroll position)
-                            webView.draw(canvas);
-                            // Restore canvas state
-                            canvas.restore();
-                            
-                            capturedHeight[0] += currentSectionHeight;
-                            
-                            // Continue to next section
-                            webView.post(this);
-                        });
-                    }
-                };
-                
-                // Start capturing
-                captureSection.run();
-                
-            } catch (Exception e) {
-                try {
-                    if (activity instanceof MainActivity) {
-                        JSONObject response = new JSONObject();
-                        response.put("status", "error");
-                        response.put("message", e.getMessage());
-                        ((MainActivity) activity).executeJsCallback("_fullScreenshotCallback", response.toString());
-                    }
-                } catch (JSONException ex) {
-                    ex.printStackTrace();
+            } catch (RuntimeException e) {
+                finishFullScreenshot(id, null, "无法准备页面截图");
+            }
+        });
+    }
+
+    // Invalidate both pending draws and background encodes when the document goes away.
+    void cancelFullScreenshot() {
+        fullScreenshotId++;
+        fullScreenshotPending = false;
+    }
+
+    private void drawFullScreenshot(long id) {
+        if (id != fullScreenshotId || !fullScreenshotPending) return;
+        Bitmap bitmap = null;
+        try {
+            int width = webView.getWidth();
+            int height = Math.round(webView.getContentHeight() * webView.getScale());
+            if (width <= 0 || height <= 0) {
+                finishFullScreenshot(id, null, "无法获取页面尺寸");
+                return;
+            }
+
+            // Draw in document coordinates, without moving the viewport or offsetting the canvas.
+            // Fit long documents into the bitmap limit instead of dropping the bottom rows.
+            int outputHeight = Math.min(height, MAX_FULL_SCREENSHOT_HEIGHT);
+            int outputWidth = Math.max(1, Math.round(width * (outputHeight / (float) height)));
+            bitmap = Bitmap.createBitmap(outputWidth, outputHeight, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            canvas.scale(outputWidth / (float) width, outputHeight / (float) height);
+            webView.draw(canvas);
+
+            Bitmap captured = bitmap;
+            new Thread(() -> encodeFullScreenshot(id, captured), "FullScreenshot-PNG").start();
+        } catch (RuntimeException | OutOfMemoryError e) {
+            if (bitmap != null) bitmap.recycle();
+            finishFullScreenshot(id, null, "无法绘制长截图，请检查页面尺寸和可用内存");
+        }
+    }
+
+    private void encodeFullScreenshot(long id, Bitmap bitmap) {
+        try {
+            finishFullScreenshot(id, bitmapToBase64(bitmap), null);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            finishFullScreenshot(id, null, "长截图编码失败");
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    private void finishFullScreenshot(long id, String data, String error) {
+        activity.runOnUiThread(() -> {
+            if (id != fullScreenshotId || !fullScreenshotPending) return;
+            fullScreenshotPending = false;
+            if (!(activity instanceof MainActivity) || activity.isFinishing() || activity.isDestroyed()) return;
+            try {
+                JSONObject result = new JSONObject();
+                result.put("status", error == null ? "success" : "error");
+                if (error == null) {
+                    result.put("data", data);
+                } else {
+                    result.put("message", error);
                 }
+                ((MainActivity) activity).executeJsCallback("_fullScreenshotCallback", result.toString());
+            } catch (JSONException e) {
+                e.printStackTrace();
             }
         });
     }
 
     private String bitmapToBase64(Bitmap bitmap) {
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, byteArrayOutputStream);
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, byteArrayOutputStream)) {
+            throw new IllegalStateException("PNG 编码失败");
+        }
         byte[] byteArray = byteArrayOutputStream.toByteArray();
         return Base64.encodeToString(byteArray, Base64.NO_WRAP);
     }

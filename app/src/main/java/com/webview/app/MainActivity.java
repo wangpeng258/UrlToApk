@@ -177,6 +177,8 @@ public class MainActivity extends AppCompatActivity {
         // Show splash screen in fullscreen mode (hide system bars)
         showSplashFullscreen();
 
+        // The layout creates the WebView. Enable off-screen document drawing before inflation.
+        WebView.enableSlowWholeDocumentDraw();
         setContentView(R.layout.activity_main);
 
         initViews();
@@ -773,6 +775,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                jsBridge.cancelFullScreenshot();
                 webPermissions.denyPending();
                 pageLoadComplete = false;
                 showProgressBar();
@@ -874,7 +877,17 @@ public class MainActivity extends AppCompatActivity {
                 "  isWifiConnected: function() { return AndroidBridge.isWifiConnected(); }," +
                 "  playSound: function(soundName) { AndroidBridge.playSound(soundName); }," +
                 "  takeScreenshot: function(callback) { window._screenshotCallback = callback; AndroidBridge.takeScreenshot(); }," +
-                "  takeFullScreenshot: function(callback) { window._fullScreenshotCallback = callback; AndroidBridge.takeFullScreenshot(); }," +
+                "  takeFullScreenshot: function(callback) {" +
+                "    if (window._fullScreenshotCallback) {" +
+                "      if (typeof callback === 'function') callback({status:'error', message:'正在截取长图，请稍后再试'});" +
+                "      return;" +
+                "    }" +
+                "    window._fullScreenshotCallback = function(result) {" +
+                "      window._fullScreenshotCallback = null;" +
+                "      if (typeof callback === 'function') callback(result);" +
+                "    };" +
+                "    AndroidBridge.takeFullScreenshot();" +
+                "  }," +
                 "  saveToGallery: function(base64, callback) { window._saveGalleryCallback = callback; AndroidBridge.saveToGallery(base64); }," +
                 "  getContacts: function(callback) { window._contactsCallback = callback; AndroidBridge.getContacts(); }," +
                 "  makeCall: function(phone) { AndroidBridge.makeCall(phone); }," +
@@ -1410,6 +1423,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         webPermissions.denyPending();
+        if (jsBridge != null) jsBridge.cancelFullScreenshot();
         if (progressHandler != null) {
             progressHandler.removeCallbacksAndMessages(null);
         }
