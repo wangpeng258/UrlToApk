@@ -418,7 +418,10 @@ NativeBridge.openAppSettings();
 
 Only HTTPS pages can request microphone access through `navigator.mediaDevices.getUserMedia({ audio: true })`. On Android 6.0 and later the app requests microphone access on demand. HTTPS origins other than the configured home origin also require site confirmation. Call `stream.getTracks().forEach(track => track.stop())` when recording ends.
 
-`RECORD_AUDIO` in `NativeBridge.getGrantedPermissions().dangerousPermissions` indicates Android permission for the app. If Android stops prompting, use `NativeBridge.openAppSettings()` to open the app's permission settings.
+If capture fails with `NotReadableError: Could not start audio source`, check both permissions with `NativeBridge.getGrantedPermissions()` inside the WebView.
+
+- `RECORD_AUDIO` in `dangerousPermissions` means the user has allowed recording. If Android stops prompting, use `NativeBridge.openAppSettings()` to open the app's permission settings.
+- `MODIFY_AUDIO_SETTINGS` in `normalPermissions` lets Chromium select a communication audio device. Android grants this normal permission at install time. Rebuild and install the APK to update older versions.
 
 #### getGrantedPermissions()
 Get the list of granted permissions.

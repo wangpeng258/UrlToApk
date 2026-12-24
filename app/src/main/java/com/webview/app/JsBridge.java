@@ -976,6 +976,7 @@ public class JsBridge {
             
             // Normal permissions that are automatically granted
             String[] normalPermissionsToCheck = {
+                android.Manifest.permission.MODIFY_AUDIO_SETTINGS,
                 android.Manifest.permission.VIBRATE,
                 android.Manifest.permission.INTERNET,
                 android.Manifest.permission.ACCESS_NETWORK_STATE

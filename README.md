@@ -941,7 +941,10 @@ NativeBridge.openAppSettings();
 
 录音结束后，调用 `stream.getTracks().forEach(track => track.stop())` 释放麦克风。
 
-`NativeBridge.getGrantedPermissions().dangerousPermissions` 中的 `RECORD_AUDIO` 表示应用已获得系统录音权限。如果系统不再弹出权限提示，可通过 `NativeBridge.openAppSettings()` 进入应用设置手动开启。
+遇到 `NotReadableError: Could not start audio source` 时，可在 WebView 内调用 `NativeBridge.getGrantedPermissions()` 检查两项权限。
+
+- `dangerousPermissions` 中的 `RECORD_AUDIO` 表示用户已允许应用录音。如果系统不再提示授权，可通过 `NativeBridge.openAppSettings()` 进入应用设置手动开启。
+- `normalPermissions` 中的 `MODIFY_AUDIO_SETTINGS` 供 Chromium 选择通信音频设备时使用。系统安装应用时自动授予这项普通权限。旧版 APK 需重新打包并安装后才能使用。
 
 #### `getGrantedPermissions()`
 
@@ -957,7 +960,7 @@ NativeBridge.openAppSettings();
 
 **可能的危险权限**: `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `WRITE_EXTERNAL_STORAGE`, `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES` (Android 13+)
 
-**可能的普通权限**: `VIBRATE`, `INTERNET`, `ACCESS_NETWORK_STATE`
+**可能的普通权限**: `MODIFY_AUDIO_SETTINGS`, `VIBRATE`, `INTERNET`, `ACCESS_NETWORK_STATE`
 
 ```javascript
 var result = NativeBridge.getGrantedPermissions();
